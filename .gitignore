@@ -1,0 +1,25 @@
+# secrets & local config
+secrets/
+config.ini
+
+# runtime state
+.gmail_ingest_state.json
+
+# python
+__pycache__/
+*.pyc
+
+# venv
+.venv/
+.venv-*/
+.venv*
+
+# logs/output
+logs/
+output/
+*.log
+
+# macOS
+.DS_Store
+
+

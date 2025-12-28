@@ -1,0 +1,305 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>業務接單｜Smart Factory (Python)</title>
+  <style>
+    :root {
+      --bg: #f3f4f6; --card: #fff; --text: #111827; --muted: #6b7280;
+      --line: rgba(17,24,39,0.12);
+      --btn: rgba(17,24,39,0.06); --btnHover: rgba(17,24,39,0.10);
+      --okBg: rgba(16,185,129,0.12); --okBd: rgba(16,185,129,0.25);
+      --warnBg: rgba(245,158,11,0.12); --warnBd: rgba(245,158,11,0.25);
+      --errBg: rgba(239,68,68,0.10); --errBd: rgba(239,68,68,0.25);
+      --infoBg: rgba(59,130,246,0.10); --infoBd: rgba(59,130,246,0.25);
+    }
+    body { margin:0; font-family: system-ui, -apple-system, "Noto Sans TC", Arial; background:var(--bg); color:var(--text); }
+    .wrap { max-width:1180px; margin:0 auto; padding:20px; }
+    .topbar { display:flex; justify-content:space-between; gap:12px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+    .title { font-size:20px; font-weight:800; }
+    .sub { font-size:12px; color:var(--muted); margin-top:4px; line-height:1.4; }
+    .controls { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    select, input { background: rgba(17,24,39,0.03); border:1px solid var(--line); color:var(--text); border-radius:12px; padding:9px 10px; outline:none; min-height:36px; }
+    .card { margin-top:14px; background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+    table { width:100%; border-collapse:collapse; }
+    thead { background: rgba(17,24,39,0.03); }
+    th, td { padding:12px; border-bottom:1px solid var(--line); text-align:left; font-size:13px; vertical-align:middle; }
+    th { font-size:12px; color:var(--muted); font-weight:700; }
+    tr:hover td { background: rgba(17,24,39,0.02); }
+    .mono { font-family: ui-monospace, Menlo, Monaco, Consolas; font-size:12px; color: rgba(17,24,39,0.75); }
+    .badge { display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; font-size:12px; border:1px solid var(--line); background: rgba(17,24,39,0.02); }
+    .dot { width:8px; height:8px; border-radius:50%; display:inline-block; background: rgba(17,24,39,0.35); }
+    .b-pending .dot { background:#f59e0b; }
+    .b-accepted .dot { background:#10b981; }
+    .b-rejected .dot { background:#ef4444; }
+    .actions { display:flex; gap:8px; flex-wrap:wrap; }
+    button, .linkBtn {
+      cursor:pointer; border:1px solid var(--line); background:var(--btn); color:var(--text);
+      padding:8px 10px; border-radius:12px; font-size:12px; min-height:36px;
+      text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap;
+    }
+    button:hover, .linkBtn:hover { background:var(--btnHover); }
+    .btn-primary { border-color: rgba(16,185,129,0.45); background: rgba(16,185,129,0.12); }
+    .btn-danger { border-color: rgba(239,68,68,0.45); background: rgba(239,68,68,0.10); }
+    .btn-blue { border-color: rgba(59,130,246,0.45); background: rgba(59,130,246,0.10); }
+    .empty { padding:18px 12px; color:var(--muted); }
+    .prioritySelect { width:150px; }
+    .foot { padding:10px 12px; font-size:12px; color:var(--muted); background: rgba(17,24,39,0.015); }
+    .statusBar {
+      margin-top:12px; padding:10px 12px; border-radius:12px; border:1px solid var(--infoBd); background:var(--infoBg);
+      font-size:12px; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center;
+    }
+    .tag { display:inline-flex; align-items:center; gap:8px; padding:4px 10px; border-radius:999px; border:1px solid var(--line); background: rgba(255,255,255,0.65); font-size:12px; }
+  </style>
+</head>
+
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div>
+        <div class="title">業務接單（Business Order Taking）</div>
+        <div class="sub">
+          資料來源：SalesInbox（Google Sheet）｜本頁用 <b>fetch</b> 呼叫 Python API：<code>/api/orders</code>、<code>/api/action</code>、<code>/api/packinglist</code>
+        </div>
+      </div>
+
+      <div class="controls">
+        <select id="statusFilter">
+          <option value="ALL">全部狀態</option>
+          <option value="待確認">待確認</option>
+          <option value="已接受">已接受</option>
+          <option value="已拒絕">已拒絕</option>
+        </select>
+
+        <select id="priorityFilter">
+          <option value="ALL">全部優先狀態</option>
+          <option value="一般狀態">一般狀態</option>
+          <option value="交期不可延誤">交期不可延誤</option>
+          <option value="緊急插單">緊急插單</option>
+        </select>
+
+        <input id="keyword" placeholder="搜尋：客戶 / 品名 / 訂單 / SoID" />
+        <a class="linkBtn" href="/api/health" target="_blank" rel="noopener">health</a>
+        <a class="linkBtn" href="/api/orders" target="_blank" rel="noopener">orders</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:170px;">訂單狀態</th>
+            <th style="width:120px;">SoID</th>
+            <th style="width:150px;">客戶名稱</th>
+            <th style="width:220px;">品名</th>
+            <th style="width:90px;">數量</th>
+            <th style="width:150px;">優先狀態</th>
+            <th style="width:110px;">交期</th>
+            <th style="width:120px;">AI 解析來源</th>
+            <th style="width:260px;">操作選項</th>
+          </tr>
+        </thead>
+        <tbody id="tbody">
+          <tr><td class="empty" colspan="9">載入中…</td></tr>
+        </tbody>
+      </table>
+      <div class="foot">備註：PackingList 會由 Python 直接匯出 xlsx（下載檔案）。</div>
+    </div>
+
+    <div id="statusBar" class="statusBar">
+      <div id="statusText">初始化中…</div>
+      <div class="tag">
+        <span id="countTag"></span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let ORDERS = [];
+    const PRIORITY_OPTIONS = ["一般狀態", "交期不可延誤", "緊急插單"];
+    const nf = new Intl.NumberFormat();
+
+    function setStatus(msg, type = "info") {
+      const bar = document.getElementById("statusBar");
+      document.getElementById("statusText").textContent = msg;
+
+      if (type === "ok") { bar.style.background = "var(--okBg)"; bar.style.borderColor = "var(--okBd)"; }
+      else if (type === "warn") { bar.style.background = "var(--warnBg)"; bar.style.borderColor = "var(--warnBd)"; }
+      else if (type === "err") { bar.style.background = "var(--errBg)"; bar.style.borderColor = "var(--errBd)"; }
+      else { bar.style.background = "var(--infoBg)"; bar.style.borderColor = "var(--infoBd)"; }
+
+      document.getElementById("countTag").textContent = `筆數：${ORDERS.length}`;
+    }
+
+    function badgeClass(status) {
+      const s = (status || "").trim();
+      if (s === "待確認") return "badge b-pending";
+      if (s === "已接受") return "badge b-accepted";
+      if (s === "已拒絕") return "badge b-rejected";
+      return "badge";
+    }
+
+    function buildPriorityOptions(selected) {
+      const current = (selected || "一般狀態").trim() || "一般狀態";
+      return PRIORITY_OPTIONS.map(opt => `<option value="${opt}" ${opt===current?"selected":""}>${opt}</option>`).join("");
+    }
+
+    function safeText(x) { return (x === null || x === undefined) ? "" : String(x); }
+
+    async function apiGetOrders() {
+      const r = await fetch("/api/orders", { method: "GET" });
+      if (!r.ok) throw new Error("GET /api/orders failed");
+      const j = await r.json();
+      if (!j.ok) throw new Error(j.detail || "orders not ok");
+      return j.data || [];
+    }
+
+    async function apiAction(payload) {
+      const r = await fetch("/api/action", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const j = await r.json();
+      if (!r.ok || j.ok === false) throw new Error(j.detail || j.error || "action failed");
+      return j;
+    }
+
+    function render() {
+      const tbody = document.getElementById("tbody");
+      const rawStatus = (document.getElementById("statusFilter").value || "ALL").trim();
+      const rawPriority = (document.getElementById("priorityFilter").value || "ALL").trim();
+      const kw = (document.getElementById("keyword").value || "").trim().toLowerCase();
+
+      const statusFilter = (rawStatus === "ALL") ? "ALL" : rawStatus;
+      const priorityFilter = (rawPriority === "ALL") ? "ALL" : rawPriority;
+
+      const rows = (ORDERS || []).filter(o => {
+        const status = safeText(o.status).trim();
+        const priority = safeText(o.priority || "一般狀態").trim();
+        const soid = safeText(o.SoID || "");
+
+        const okStatus = (statusFilter === "ALL") ? true : (status === statusFilter);
+        const okPriority = (priorityFilter === "ALL") ? true : (priority === priorityFilter);
+
+        const hay = `${safeText(o.order_id)} ${soid} ${safeText(o.customer_name)} ${safeText(o.product_name)}`.toLowerCase();
+        const okKw = kw ? hay.includes(kw) : true;
+
+        return okStatus && okPriority && okKw;
+      });
+
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td class="empty" colspan="9">沒有符合條件的訂單</td></tr>`;
+        setStatus(`目前沒有符合條件的訂單（狀態：${rawStatus} / 優先：${rawPriority}）`, "warn");
+        return;
+      }
+
+      tbody.innerHTML = rows.map(o => {
+        const srcLabel = (o.source && o.source.label) ? o.source.label : (o.source_label || "N/A");
+        const srcUrl = (o.source && o.source.url) ? o.source.url : (o.source_url || "#");
+        const qty = (typeof o.quantity === "number") ? nf.format(o.quantity) : nf.format(Number(o.quantity || 0));
+        const soid = safeText(o.SoID || "");
+        const canExport = (safeText(o.status).trim() === "已接受");
+
+        return `
+          <tr>
+            <td>
+              <span class="${badgeClass(o.status)}"><span class="dot"></span>${safeText(o.status)}</span>
+              <div class="mono" style="margin-top:6px;">${safeText(o.order_id)}</div>
+            </td>
+            <td class="mono">${soid ? soid : "—"}</td>
+            <td>${safeText(o.customer_name)}</td>
+            <td>${safeText(o.product_name)}</td>
+            <td>${qty}</td>
+            <td>
+              <select class="prioritySelect" onchange="onPriorityChange('${safeText(o.order_id)}', this)" data-prev="${safeText(o.priority || '一般狀態')}">
+                ${buildPriorityOptions(o.priority)}
+              </select>
+            </td>
+            <td>${safeText(o.delivery_date)}</td>
+            <td><a href="${srcUrl}" target="_blank" rel="noopener">${safeText(srcLabel)}</a></td>
+            <td>
+              <div class="actions">
+                <button class="btn-primary" onclick="onConfirm('${safeText(o.order_id)}')">確認接單</button>
+                <button class="btn-danger" onclick="onReject('${safeText(o.order_id)}')">拒絕</button>
+                <button class="btn-blue" onclick="onExport('${safeText(o.order_id)}')" ${canExport ? "" : "disabled"} title="${canExport ? "下載 PackingList" : "需先確認接單"}">匯出 PackingList</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      setStatus(`已顯示 ${rows.length} 筆（狀態：${rawStatus} / 優先：${rawPriority}）`, "ok");
+    }
+
+    async function refresh() {
+      setStatus("正在從 Python 取得訂單資料…", "info");
+      try {
+        ORDERS = await apiGetOrders();
+        render();
+      } catch (e) {
+        console.error(e);
+        setStatus(`載入失敗：${safeText(e.message || e)}`, "err");
+      }
+    }
+
+    async function onPriorityChange(orderId, selectEl) {
+      const newPriority = selectEl.value;
+      const prev = selectEl.getAttribute("data-prev") || "一般狀態";
+      selectEl.setAttribute("data-prev", newPriority);
+
+      try {
+        await apiAction({ op: "priority", order_id: orderId, priority: newPriority });
+        setStatus(`已更新 ${orderId} 的優先狀態 → ${newPriority}`, "ok");
+        await refresh();
+      } catch (e) {
+        selectEl.value = prev;
+        selectEl.setAttribute("data-prev", prev);
+        setStatus(`更新優先狀態失敗：${safeText(e.message || e)}`, "err");
+      }
+    }
+
+    async function onConfirm(orderId) {
+      try {
+        const res = await apiAction({ op: "confirm", order_id: orderId });
+        setStatus(`已確認接單：${orderId}（SoID：${res.SoID || "—"}）`, "ok");
+        await refresh();
+      } catch (e) {
+        setStatus(`確認接單失敗：${safeText(e.message || e)}`, "err");
+      }
+    }
+
+    async function onReject(orderId) {
+      const reason = prompt("請輸入拒絕原因：");
+      if (reason === null) return;
+      try {
+        await apiAction({ op: "reject", order_id: orderId, reason });
+        setStatus(`已拒絕：${orderId}`, "ok");
+        await refresh();
+      } catch (e) {
+        setStatus(`拒絕失敗：${safeText(e.message || e)}`, "err");
+      }
+    }
+
+    function onExport(orderId) {
+      // 直接觸發下載（新分頁/新視窗）
+      window.open(`/api/packinglist?order_id=${encodeURIComponent(orderId)}`, "_blank");
+    }
+
+    async function init() {
+      document.getElementById("statusFilter").addEventListener("change", render);
+      document.getElementById("priorityFilter").addEventListener("change", render);
+      document.getElementById("keyword").addEventListener("input", render);
+
+      await refresh();
+      setInterval(async () => {
+        if (document.visibilityState !== "visible") return;
+        await refresh();
+      }, 15000);
+    }
+
+    document.addEventListener("DOMContentLoaded", init);
+  </script>
+</body>
+</html>
